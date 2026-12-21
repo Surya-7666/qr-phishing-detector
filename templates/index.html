@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Shield — Minimal Pre-Execution QR &amp; UPI Security</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            serif: ['"Fraunces"', 'Georgia', 'serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            beige: {
+              50: '#FCFBF8',
+              100: '#F6F3EC',
+              200: '#EDE8DC',
+              300: '#DFD8C8',
+              400: '#C7BEA9',
+            },
+            forest: {
+              50: '#EEF5F0',
+              100: '#DCE9E0',
+              200: '#B8D3C1',
+              400: '#529471',
+              600: '#2D6A4F',
+              700: '#1B4332',
+              800: '#133024',
+              900: '#0D2118',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F6F3EC;
+      color: #14241B;
+    }
+    .bento-card {
+      background-color: #FCFBF8;
+      border: 1px solid #DFD8C8;
+      box-shadow: 0 1px 2px rgba(20, 36, 27, 0.03), 0 8px 24px -12px rgba(20, 36, 27, 0.06);
+    }
+    .soft-well {
+      background-color: #F3EFE6;
+      border: 1px solid #E3DDD0;
+    }
+    @keyframes scanSweep {
+      0%, 100% {
+        top: 8%;
+        opacity: 0.35;
+      }
+      50% {
+        top: 88%;
+        opacity: 0.95;
+      }
+    }
+    .scan-laser {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #B8D3C1, #FCFBF8, #B8D3C1, transparent);
+      box-shadow: 0 0 12px 2px rgba(184, 211, 193, 0.65);
+      animation: scanSweep 2.6s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-forest-700 selection:text-beige-50">
+  <!-- Minimal Top Navigation Bar -->
+  <nav class="border-b border-beige-300/80 bg-beige-50/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-5 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-7 h-7 rounded-lg bg-forest-700 text-beige-50 flex items-center justify-center font-serif font-semibold text-sm shadow-xs">
+          Q
+        </div>
+        <span class="font-semibold tracking-tight text-sm text-forest-900">QR Shield</span>
+        <span class="hidden sm:inline-block text-[11px] font-medium px-2 py-0.5 rounded-full bg-forest-50 text-forest-700 border border-forest-200">
+          v2.0 Audit
+        </span>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-[#57665D]">
+        <span class="w-2 h-2 rounded-full bg-forest-600"></span>
+        <span>OpenCV + Random Forest Active</span>
+      </div>
+    </div>
+  </nav>
+
+  <div class="max-w-5xl mx-auto px-5 py-9">
+    <!-- Editorial Hero Header -->
+    <header class="max-w-2xl mb-8">
+      <p class="text-xs font-semibold uppercase tracking-[0.14em] text-forest-600 mb-2">
+        Pre-Execution QR &amp; UPI Security
+      </p>
+      <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-forest-900 leading-[1.15]">
+        Inspect every QR destination before you open or pay.
+      </h1>
+      <p class="mt-2.5 text-sm sm:text-[15px] text-[#55645B] leading-relaxed">
+        Decodes hidden website links and UPI payment URIs, checks SSL certificates, domain age, and sticker tampering, and flags phishing or refund lures before execution.
+      </p>
+    </header>
+
+    <!-- Bento Telemetry Row -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-7">
+      <div class="bento-card rounded-2xl p-4 transition hover:border-forest-200">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[#64736A]">Total Scans</div>
+        <div id="statTotalScans" class="font-serif text-2xl sm:text-3xl font-medium text-forest-900 mt-1">0</div>
+      </div>
+      <div class="bento-card rounded-2xl p-4 transition hover:border-forest-200">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[#64736A]">Threats Flagged</div>
+        <div id="statThreats" class="font-serif text-2xl sm:text-3xl font-medium text-[#A63A2B] mt-1">0</div>
+      </div>
+      <div class="bento-card rounded-2xl p-4 transition hover:border-forest-200">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[#64736A]">Scam Vault IDs</div>
+        <div id="statVault" class="font-serif text-2xl sm:text-3xl font-medium text-[#9A6518] mt-1">0</div>
+      </div>
+      <div class="bento-card rounded-2xl p-4 bg-forest-50/60 border-forest-200/80">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-forest-700">ML Model Accuracy</div>
+        <div id="statMlAcc" class="font-serif text-2xl sm:text-3xl font-medium text-forest-800 mt-1">{{ ml_accuracy }}%</div>
+      </div>
+    </section>
+
+    <!-- Main Scanner Bento Workspace -->
+    <main class="bento-card rounded-3xl p-5 sm:p-8">
+      <!-- Segmented Mode Switcher -->
+      <div class="flex items-center justify-between flex-wrap gap-3 mb-6">
+        <div class="inline-flex p-1 rounded-xl bg-beige-200/80 border border-beige-300">
+          <button id="tabUpload" type="button"
+            class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-forest-700 text-beige-50 shadow-xs cursor-pointer">
+            Upload QR Image
+          </button>
+          <button id="tabCamera" type="button"
+            class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-[#4D5D53] hover:text-forest-900 cursor-pointer">
+            Live Camera Scan
+          </button>
+        </div>
+        <span id="modeHint" class="text-xs text-[#64736A]">PNG, JPG, WEBP &middot; Max 10 MB</span>
+      </div>
+
+      <!-- Panel 1: Upload Zone -->
+      <section id="panelUpload">
+        <label id="dropZone" for="qrInput"
+          class="group flex flex-col items-center justify-center border border-dashed border-beige-400 hover:border-forest-700 rounded-2xl py-12 px-6 cursor-pointer transition bg-beige-100/60 hover:bg-forest-50/50">
+          <div class="w-12 h-12 rounded-2xl bg-beige-50 border border-beige-300 group-hover:border-forest-600/40 group-hover:bg-forest-700 group-hover:text-beige-50 text-forest-700 flex items-center justify-center transition mb-3.5 shadow-2xs">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+            </svg>
+          </div>
+          <p class="text-sm font-semibold text-forest-900">Drop a QR image here, or click to browse</p>
+          <p class="text-xs text-[#64736A] mt-1">Supports payment standee photos, screenshots, and web QR codes</p>
+          <input id="qrInput" type="file" accept="image/*" class="hidden" />
+        </label>
+
+        <!-- Selected Image Preview Bar -->
+        <div id="previewBox" class="hidden mt-5 flex flex-col sm:flex-row items-center gap-5 soft-well rounded-2xl p-4">
+          <img id="previewImg" alt="Uploaded QR preview" class="w-28 h-28 object-contain rounded-xl bg-white p-2 border border-beige-300 shrink-0" />
+          <div class="flex-1 text-center sm:text-left min-w-0">
+            <p id="fileName" class="text-sm font-semibold text-forest-900 truncate"></p>
+            <p class="text-xs text-[#5B6B62] mt-1">Ready for OpenCV sticker forensics, Random Forest URL scoring &amp; UPI inspection.</p>
+            <div class="mt-3.5 flex flex-wrap gap-2.5 justify-center sm:justify-start">
+              <button id="scanBtn" type="button"
+                class="px-5 py-2.5 rounded-xl bg-forest-700 hover:bg-forest-800 text-beige-50 font-semibold text-xs sm:text-sm transition shadow-xs cursor-pointer">
+                Analyze QR Code
+              </button>
+              <button id="clearBtn" type="button"
+                class="px-4 py-2.5 rounded-xl bg-beige-50 hover:bg-beige-200 border border-beige-300 text-[#435249] font-medium text-xs sm:text-sm transition cursor-pointer">
+                Clear
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 2: Large Full-Width Live Camera Scanner -->
+      <section id="panelCamera" class="hidden">
+        <div id="cameraViewport"
+          class="relative w-full h-[430px] sm:h-[520px] rounded-2xl overflow-hidden bg-forest-900 border border-beige-300 shadow-inner transition-all duration-300">
+          <!-- Full-Bleed Live Video Feed -->
+          <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+
+          <!-- Top Floating HUD Pill & Expand Button -->
+          <div class="absolute top-4 left-4 right-4 z-10 flex items-center justify-between gap-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-forest-900/80 backdrop-blur-md border border-beige-50/15 text-beige-50 text-xs font-medium">
+              <span id="livePulseDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span id="cameraHudLabel">Live Optical Scanner</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button id="switchCameraBtn" type="button" title="Switch Camera"
+                class="px-3 py-1.5 rounded-full bg-forest-900/80 hover:bg-forest-800 backdrop-blur-md border border-beige-50/15 text-beige-50 text-xs font-medium transition cursor-pointer">
+                Switch Camera
+              </button>
+              <button id="expandCameraBtn" type="button" title="Toggle Larger Viewfinder"
+                class="px-3 py-1.5 rounded-full bg-forest-900/80 hover:bg-forest-800 backdrop-blur-md border border-beige-50/15 text-beige-50 text-xs font-medium transition cursor-pointer">
+                Expand
+              </button>
+            </div>
+          </div>
+
+          <!-- Center Viewfinder Reticle with Corner Brackets & Laser -->
+          <div class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center">
+            <div class="relative w-64 h-64 sm:w-72 sm:h-72 rounded-3xl shadow-[0_0_0_9999px_rgba(13,33,24,0.42)]">
+              <!-- Top-Left Bracket -->
+              <span class="absolute -top-0.5 -left-0.5 w-9 h-9 border-t-[3px] border-l-[3px] border-beige-50 rounded-tl-2xl"></span>
+              <!-- Top-Right Bracket -->
+              <span class="absolute -top-0.5 -right-0.5 w-9 h-9 border-t-[3px] border-r-[3px] border-beige-50 rounded-tr-2xl"></span>
+              <!-- Bottom-Left Bracket -->
+              <span class="absolute -bottom-0.5 -left-0.5 w-9 h-9 border-b-[3px] border-l-[3px] border-beige-50 rounded-bl-2xl"></span>
+              <!-- Bottom-Right Bracket -->
+              <span class="absolute -bottom-0.5 -right-0.5 w-9 h-9 border-b-[3px] border-r-[3px] border-beige-50 rounded-br-2xl"></span>
+              <!-- Animated Sweep Beam -->
+              <div id="scanLaserBeam" class="scan-laser"></div>
+            </div>
+            <p class="mt-4 px-3.5 py-1 rounded-full bg-forest-900/75 backdrop-blur-xs text-[11px] font-medium text-beige-100">
+              Center the QR code inside the frame
+            </p>
+          </div>
+
+          <!-- Bottom Floating Action Bar inside Camera Viewport -->
+          <div class="absolute bottom-4 left-4 right-4 z-10 flex flex-wrap items-center justify-between gap-3 bg-forest-900/85 backdrop-blur-md border border-beige-50/15 rounded-2xl px-4 py-3">
+            <p id="cameraStatus" class="text-xs text-beige-100 font-medium">
+              Initializing camera feed...
+            </p>
+            <div class="flex items-center gap-2">
+              <button id="rescanCameraBtn" type="button"
+                class="hidden px-4 py-2 rounded-xl bg-beige-100 hover:bg-beige-200 text-forest-900 font-semibold text-xs transition cursor-pointer">
+                Scan Another QR
+              </button>
+              <button id="captureNowBtn" type="button"
+                class="px-4 py-2 rounded-xl bg-forest-600 hover:bg-forest-400 text-beige-50 font-semibold text-xs transition shadow-xs cursor-pointer">
+                Capture &amp; Analyze Now
+              </button>
+            </div>
+          </div>
+        </div>
+        <canvas id="cameraCanvas" class="hidden"></canvas>
+      </section>
+
+      <!-- Loading State -->
+      <div id="loadingBox" class="hidden mt-6 text-center py-8 soft-well rounded-2xl">
+        <div class="w-7 h-7 border-[3px] border-forest-700 border-t-transparent rounded-full animate-spin mx-auto"></div>
+        <p class="text-xs font-medium text-forest-800 mt-3">Decoding QR pattern &amp; running deep security audit...</p>
+      </div>
+
+      <!-- Error Banner -->
+      <div id="errorBox" class="hidden mt-5 p-4 rounded-xl bg-[#FCECE9] border border-[#B83A2D]/30 text-[#6B1D15] text-xs sm:text-sm font-medium"></div>
+
+      <!-- Analysis Results -->
+      <section id="resultBox" class="hidden mt-8 pt-7 border-t border-beige-300 space-y-6">
+        <!-- Verdict Banner -->
+        <div id="riskBanner" class="p-5 sm:p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 mb-2">
+              <span id="payloadBadge" class="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-white/75 border border-black/10"></span>
+              <span id="scanIdBadge" class="text-[11px] font-mono px-2.5 py-0.5 rounded-md bg-white/75 border border-black/10"></span>
+            </div>
+            <h2 id="riskTitle" class="font-serif text-xl sm:text-2xl font-semibold"></h2>
+            <p id="riskSubtitle" class="text-xs sm:text-sm opacity-90 mt-1"></p>
+          </div>
+          <div class="flex sm:flex-col items-baseline sm:items-end justify-between gap-2 shrink-0">
+            <div class="text-left sm:text-right">
+              <div class="text-[10px] font-bold uppercase tracking-wider opacity-75">Risk Score</div>
+              <div id="riskScoreText" class="font-serif text-3xl font-semibold"></div>
+            </div>
+            <div id="mlBadgeBox" class="hidden">
+              <span id="mlProbText" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/80 border border-black/10"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Decoded Raw String -->
+        <div class="soft-well rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-[#5B6B62]">Decoded Raw Payload</span>
+            <button id="copyRawBtn" type="button" class="text-xs font-semibold text-forest-700 hover:underline cursor-pointer">
+              Copy String
+            </button>
+          </div>
+          <p id="rawDataText" class="font-mono text-xs sm:text-sm text-forest-900 break-all bg-beige-50 p-3.5 rounded-xl border border-beige-300"></p>
+        </div>
+
+        <!-- Extracted Payload Metadata -->
+        <div>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-[#5B6B62] mb-3">Extracted Metadata</h3>
+          <div id="detailsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- Deep Forensic & Zero-Click Inspection -->
+        <div>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-[#5B6B62] mb-3">Deep Forensic &amp; Zero-Click Checks</h3>
+          <div id="deepGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- Security Findings -->
+        <div>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-[#5B6B62] mb-3">Security &amp; Threat Findings</h3>
+          <ul id="findingsList" class="space-y-2"></ul>
+        </div>
+
+        <!-- Action Bar -->
+        <div class="pt-4 border-t border-beige-300 flex flex-wrap items-center gap-3">
+          <a id="openUrlBtn" href="#" target="_blank" rel="noopener noreferrer"
+            class="hidden px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm transition inline-flex items-center gap-2">
+            Open Link
+          </a>
+          <a id="forensicPdfBtn" href="#" target="_blank"
+            class="px-4 py-2.5 rounded-xl bg-beige-100 hover:bg-beige-200 border border-beige-300 text-forest-900 font-semibold text-xs sm:text-sm transition cursor-pointer">
+            Download Forensic Report (PDF)
+          </a>
+          <button id="reportVaultBtn" type="button"
+            class="px-4 py-2.5 rounded-xl bg-[#FCECE9] hover:bg-[#F8DDD8] border border-[#B83A2D]/30 text-[#7A2219] font-semibold text-xs sm:text-sm transition cursor-pointer">
+            Report to Scam Vault
+          </button>
+          <span id="reportFeedback" class="text-xs font-medium text-forest-700"></span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Audit & Community Blacklist Bento Grid -->
+    <section class="mt-7 grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Recent Scans -->
+      <div class="bento-card rounded-3xl p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-forest-900">Recent Scan Audit Log</h2>
+          <span class="text-[11px] text-[#64736A]">Latest 10</span>
+        </div>
+        <div id="recentScansList" class="space-y-2.5 text-xs">
+          <p class="text-[#64736A]">No scans recorded yet.</p>
+        </div>
+      </div>
+
+      <!-- Community Scam Vault -->
+      <div class="bento-card rounded-3xl p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-[#7A2219]">Community Scam Blacklist</h2>
+          <span class="text-[11px] text-[#64736A]">Shared Vault</span>
+        </div>
+        <div id="scamVaultList" class="space-y-2.5 text-xs">
+          <p class="text-[#64736A]">No scam UPI IDs or domains reported yet.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const tabUpload = document.getElementById("tabUpload");
+    const tabCamera = document.getElementById("tabCamera");
+    const modeHint = document.getElementById("modeHint");
+    const panelUpload = document.getElementById("panelUpload");
+    const panelCamera = document.getElementById("panelCamera");
+
+    const dropZone = document.getElementById("dropZone");
+    const qrInput = document.getElementById("qrInput");
+    const previewBox = document.getElementById("previewBox");
+    const previewImg = document.getElementById("previewImg");
+    const fileNameEl = document.getElementById("fileName");
+    const scanBtn = document.getElementById("scanBtn");
+    const clearBtn = document.getElementById("clearBtn");
+
+    const cameraViewport = document.getElementById("cameraViewport");
+    const cameraVideo = document.getElementById("cameraVideo");
+    const cameraCanvas = document.getElementById("cameraCanvas");
+    const cameraStatus = document.getElementById("cameraStatus");
+    const cameraHudLabel = document.getElementById("cameraHudLabel");
+    const livePulseDot = document.getElementById("livePulseDot");
+    const scanLaserBeam = document.getElementById("scanLaserBeam");
+    const captureNowBtn = document.getElementById("captureNowBtn");
+    const rescanCameraBtn = document.getElementById("rescanCameraBtn");
+    const switchCameraBtn = document.getElementById("switchCameraBtn");
+    const expandCameraBtn = document.getElementById("expandCameraBtn");
+
+    const loadingBox = document.getElementById("loadingBox");
+    const errorBox = document.getElementById("errorBox");
+    const resultBox = document.getElementById("resultBox");
+    const reportVaultBtn = document.getElementById("reportVaultBtn");
+    const reportFeedback = document.getElementById("reportFeedback");
+
+    let selectedFile = null;
+    let cameraStream = null;
+    let autoScanTimer = null;
+    let scanInFlight = false;
+    let latestScanResult = null;
+    let videoDevices = [];
+    let currentDeviceIndex = 0;
+    let isViewportExpanded = false;
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    async function loadDashboard() {
+      try {
+        const res = await fetch("/api/dashboard");
+        const data = await res.json();
+        document.getElementById("statTotalScans").textContent = data.stats.total_scans;
+        document.getElementById("statThreats").textContent = data.stats.threats_blocked;
+        document.getElementById("statVault").textContent = data.stats.vault_count;
+
+        const recentEl = document.getElementById("recentScansList");
+        if (data.recent_scans.length) {
+          recentEl.innerHTML = data.recent_scans.map((s) => {
+            const badgeColor = s.risk_level === "DANGEROUS"
+              ? "text-[#7A2219] bg-[#FCECE9] border-[#B83A2D]/30"
+              : s.risk_level === "SUSPICIOUS"
+              ? "text-[#6E470B] bg-[#FBF3E0] border-[#B47B1E]/30"
+              : "text-forest-800 bg-forest-50 border-forest-200";
+            return `
+              <div class="flex items-center justify-between gap-2 soft-well rounded-xl p-3">
+                <div class="min-w-0">
+                  <div class="font-mono text-forest-900 font-medium truncate">${escapeHtml(s.target_entity)}</div>
+                  <div class="text-[11px] text-[#64736A] mt-0.5">${escapeHtml(s.timestamp)}</div>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                  <span class="px-2 py-0.5 rounded-md border text-[11px] font-semibold ${badgeColor}">${escapeHtml(s.risk_level)} (${s.risk_score})</span>
+                  <a href="/forensic-report/${s.id}" target="_blank" class="font-semibold text-forest-700 hover:underline">PDF</a>
+                </div>
+              </div>`;
+          }).join("");
+        }
+
+        const vaultEl = document.getElementById("scamVaultList");
+        if (data.scam_vault.length) {
+          vaultEl.innerHTML = data.scam_vault.map((v) => `
+            <div class="flex items-center justify-between gap-2 bg-[#FCECE9]/65 border border-[#B83A2D]/25 rounded-xl p-3">
+              <div class="min-w-0">
+                <div class="font-mono text-[#6B1D15] font-semibold truncate">${escapeHtml(v.indicator)}</div>
+                <div class="text-[11px] text-[#6E4742] truncate mt-0.5">${escapeHtml(v.reason)}</div>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full bg-[#B83A2D]/15 text-[#7A2219] font-semibold shrink-0">
+                ${v.report_count} report(s)
+              </span>
+            </div>`).join("");
+        }
+      } catch (e) {}
+    }
+
+    tabUpload.addEventListener("click", () => {
+      stopCamera();
+      tabUpload.className = "px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-forest-700 text-beige-50 shadow-xs cursor-pointer";
+      tabCamera.className = "px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-[#4D5D53] hover:text-forest-900 cursor-pointer";
+      modeHint.textContent = "PNG, JPG, WEBP · Max 10 MB";
+      panelUpload.classList.remove("hidden");
+      panelCamera.classList.add("hidden");
+    });
+
+    tabCamera.addEventListener("click", () => {
+      tabCamera.className = "px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-forest-700 text-beige-50 shadow-xs cursor-pointer";
+      tabUpload.className = "px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-[#4D5D53] hover:text-forest-900 cursor-pointer";
+      modeHint.textContent = "HD Auto-Detection · Real-Time OpenCV";
+      panelCamera.classList.remove("hidden");
+      panelUpload.classList.add("hidden");
+      startCamera();
+    });
+
+    expandCameraBtn.addEventListener("click", () => {
+      isViewportExpanded = !isViewportExpanded;
+      if (isViewportExpanded) {
+        cameraViewport.classList.remove("h-[430px]", "sm:h-[520px]");
+        cameraViewport.classList.add("h-[560px]", "sm:h-[650px]");
+        expandCameraBtn.textContent = "Compact";
+      } else {
+        cameraViewport.classList.remove("h-[560px]", "sm:h-[650px]");
+        cameraViewport.classList.add("h-[430px]", "sm:h-[520px]");
+        expandCameraBtn.textContent = "Expand";
+      }
+    });
+
+    switchCameraBtn.addEventListener("click", async () => {
+      if (videoDevices.length > 1) {
+        currentDeviceIndex = (currentDeviceIndex + 1) % videoDevices.length;
+        await startCamera(videoDevices[currentDeviceIndex].deviceId);
+      } else {
+        await startCamera();
+      }
+    });
+
+    rescanCameraBtn.addEventListener("click", () => {
+      resultBox.classList.add("hidden");
+      errorBox.classList.add("hidden");
+      startCamera(videoDevices[currentDeviceIndex]?.deviceId);
+    });
+
+    function handleFileSelect(file) {
+      if (!file) return;
+      selectedFile = file;
+      fileNameEl.textContent = file.name;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        previewImg.src = e.target.result;
+        previewBox.classList.remove("hidden");
+        errorBox.classList.add("hidden");
+        resultBox.classList.add("hidden");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    qrInput.addEventListener("change", (e) => handleFileSelect(e.target.files[0]));
+    dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("border-forest-700", "bg-forest-50/70"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("border-forest-700", "bg-forest-50/70"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("border-forest-700", "bg-forest-50/70");
+      if (e.dataTransfer.files.length) handleFileSelect(e.dataTransfer.files[0]);
+    });
+
+    clearBtn.addEventListener("click", () => {
+      selectedFile = null;
+      qrInput.value = "";
+      previewBox.classList.add("hidden");
+      resultBox.classList.add("hidden");
+      errorBox.classList.add("hidden");
+    });
+
+    scanBtn.addEventListener("click", () => {
+      if (selectedFile) submitImageForScan(selectedFile, false);
+    });
+
+    async function startCamera(preferredDeviceId = null) {
+      stopCamera();
+      errorBox.classList.add("hidden");
+      rescanCameraBtn.classList.add("hidden");
+      captureNowBtn.classList.remove("hidden");
+      scanLaserBeam.classList.remove("hidden");
+      livePulseDot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+      cameraHudLabel.textContent = "Live Optical Scanner";
+
+      const videoConstraints = preferredDeviceId
+        ? { deviceId: { exact: preferredDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } };
+
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints });
+        cameraVideo.srcObject = cameraStream;
+
+        const allDevices = await navigator.mediaDevices.enumerateDevices();
+        videoDevices = allDevices.filter((d) => d.kind === "videoinput");
+        if (videoDevices.length <= 1) {
+          switchCameraBtn.classList.add("hidden");
+        } else {
+          switchCameraBtn.classList.remove("hidden");
+        }
+
+        cameraStatus.textContent = "Camera active — auto-scanning every 1.2s...";
+        autoScanTimer = setInterval(() => captureAndScanFrame(true), 1200);
+      } catch (err) {
+        showError("Unable to access camera. Please allow browser camera permissions or use Upload QR Image.");
+        cameraStatus.textContent = "Camera permission blocked or unavailable.";
+      }
+    }
+
+    function stopCamera() {
+      if (autoScanTimer) {
+        clearInterval(autoScanTimer);
+        autoScanTimer = null;
+      }
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((t) => t.stop());
+        cameraStream = null;
+      }
+    }
+
+    window.addEventListener("beforeunload", stopCamera);
+
+    function captureAndScanFrame(isAuto) {
+      if (!cameraStream || scanInFlight || cameraVideo.readyState < 2) return;
+      cameraCanvas.width = cameraVideo.videoWidth;
+      cameraCanvas.height = cameraVideo.videoHeight;
+      const ctx = cameraCanvas.getContext("2d");
+      ctx.drawImage(cameraVideo, 0, 0, cameraCanvas.width, cameraCanvas.height);
+      cameraCanvas.toBlob((blob) => {
+        if (blob) submitImageForScan(blob, isAuto);
+      }, "image/png");
+    }
+
+    captureNowBtn.addEventListener("click", () => captureAndScanFrame(false));
+
+    async function submitImageForScan(fileOrBlob, isSilentAutoScan) {
+      if (scanInFlight) return;
+      scanInFlight = true;
+      reportFeedback.textContent = "";
+
+      if (!isSilentAutoScan) {
+        loadingBox.classList.remove("hidden");
+        errorBox.classList.add("hidden");
+        resultBox.classList.add("hidden");
+      }
+
+      const formData = new FormData();
+      formData.append("qr_image", fileOrBlob, "qr_capture.png");
+
+      try {
+        const res = await fetch("/scan", { method: "POST", body: formData });
+        const data = await res.json();
+
+        if (!data.success) {
+          if (!isSilentAutoScan) showError(data.error || "Could not decode QR code.");
+          return;
+        }
+
+        if (!panelCamera.classList.contains("hidden")) {
+          stopCamera();
+          scanLaserBeam.classList.add("hidden");
+          livePulseDot.className = "w-2 h-2 rounded-full bg-amber-300";
+          cameraHudLabel.textContent = "Frame Captured";
+          cameraStatus.textContent = "QR code decoded! Review report below or scan another.";
+          captureNowBtn.classList.add("hidden");
+          rescanCameraBtn.classList.remove("hidden");
+        }
+
+        latestScanResult = data;
+        renderResult(data);
+        loadDashboard();
+        resultBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (err) {
+        if (!isSilentAutoScan) showError("Network error while communicating with Flask server.");
+      } finally {
+        scanInFlight = false;
+        loadingBox.classList.add("hidden");
+      }
+    }
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.classList.remove("hidden");
+    }
+
+    function renderResult(data) {
+      errorBox.classList.add("hidden");
+      resultBox.classList.remove("hidden");
+
+      const banner = document.getElementById("riskBanner");
+      const title = document.getElementById("riskTitle");
+      const subtitle = document.getElementById("riskSubtitle");
+      const scoreText = document.getElementById("riskScoreText");
+      const badge = document.getElementById("payloadBadge");
+      const scanIdBadge = document.getElementById("scanIdBadge");
+      const mlBadgeBox = document.getElementById("mlBadgeBox");
+      const mlProbText = document.getElementById("mlProbText");
+
+      badge.textContent = data.payload_type.replace("_", " ");
+      scanIdBadge.textContent = `#QRS-${data.scan_id}`;
+      scoreText.textContent = `${data.risk_score}/100`;
+
+      if (data.ml_analysis) {
+        mlBadgeBox.classList.remove("hidden");
+        mlProbText.textContent = `ML Phishing Prob: ${data.ml_analysis.ml_probability}%`;
+      } else {
+        mlBadgeBox.classList.add("hidden");
+      }
+
+      if (data.risk_level === "DANGEROUS") {
+        banner.className = "p-5 sm:p-6 rounded-2xl border bg-[#FCECE9] border-[#B83A2D]/35 text-[#5E1912] flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+        title.textContent = "High Risk — Phishing / Scam Alert";
+        subtitle.textContent = "Do not enter passwords, OTPs, or your UPI PIN for this QR code.";
+      } else if (data.risk_level === "SUSPICIOUS") {
+        banner.className = "p-5 sm:p-6 rounded-2xl border bg-[#FBF3E0] border-[#B47B1E]/35 text-[#5C3D0A] flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+        title.textContent = "Suspicious — Proceed With Caution";
+        subtitle.textContent = "Unusual indicators were found. Verify the recipient or domain manually.";
+      } else {
+        banner.className = "p-5 sm:p-6 rounded-2xl border bg-forest-50 border-forest-600/30 text-forest-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+        title.textContent = "Safe — No Threat Indicators Found";
+        subtitle.textContent = "Clean structure verified. Still confirm recipient details before acting.";
+      }
+
+      document.getElementById("rawDataText").textContent = data.raw_data;
+
+      // Render Payload Metadata
+      const detailsGrid = document.getElementById("detailsGrid");
+      detailsGrid.innerHTML = "";
+      for (const [key, val] of Object.entries(data.details || {})) {
+        detailsGrid.innerHTML += `
+          <div class="soft-well rounded-xl p-3.5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-[#64736A]">${escapeHtml(key.replace(/_/g, " "))}</div>
+            <div class="text-xs sm:text-sm text-forest-900 font-semibold break-all mt-1">${escapeHtml(val)}</div>
+          </div>`;
+      }
+
+      // Render Deep Inspection
+      const deepGrid = document.getElementById("deepGrid");
+      deepGrid.innerHTML = "";
+      const deepItems = { ...(data.deep_inspection || {}) };
+      if (data.tamper_check) {
+        deepItems["opencv_sticker_forensics"] = data.tamper_check.note;
+      }
+      for (const [key, val] of Object.entries(deepItems)) {
+        deepGrid.innerHTML += `
+          <div class="soft-well rounded-xl p-3.5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-forest-700">${escapeHtml(key.replace(/_/g, " "))}</div>
+            <div class="text-xs text-[#2B3B32] font-medium mt-1">${escapeHtml(val)}</div>
+          </div>`;
+      }
+
+      // Render Findings
+      const findingsList = document.getElementById("findingsList");
+      findingsList.innerHTML = "";
+      (data.findings || []).forEach((item) => {
+        const dotColor = data.risk_level === "DANGEROUS"
+          ? "bg-[#B83A2D]"
+          : data.risk_level === "SUSPICIOUS"
+          ? "bg-[#B47B1E]"
+          : "bg-forest-600";
+        findingsList.innerHTML += `
+          <li class="flex items-start gap-3 soft-well rounded-xl p-3.5 text-xs sm:text-sm text-forest-900">
+            <span class="w-2 h-2 rounded-full ${dotColor} mt-1.5 shrink-0"></span>
+            <span>${escapeHtml(item)}</span>
+          </li>`;
+      });
+
+      // Forensic PDF Link
+      document.getElementById("forensicPdfBtn").href = `/forensic-report/${data.scan_id}`;
+
+      // Proceed to Link Button
+      const openUrlBtn = document.getElementById("openUrlBtn");
+      if (data.payload_type === "WEBSITE_URL" && data.details && data.details.final_url) {
+        openUrlBtn.classList.remove("hidden");
+        openUrlBtn.href = data.details.final_url;
+        if (data.risk_level === "SAFE") {
+          openUrlBtn.className = "px-4 py-2.5 rounded-xl bg-forest-700 hover:bg-forest-800 text-beige-50 font-semibold text-xs sm:text-sm transition";
+          openUrlBtn.textContent = "Open Verified Link";
+        } else {
+          openUrlBtn.className = "px-4 py-2.5 rounded-xl bg-[#B83A2D] hover:bg-[#992F24] text-white font-semibold text-xs sm:text-sm transition";
+          openUrlBtn.textContent = "Open Anyway (Risky)";
+        }
+      } else {
+        openUrlBtn.classList.add("hidden");
+      }
+    }
+
+    reportVaultBtn.addEventListener("click", async () => {
+      if (!latestScanResult) return;
+      const res = await fetch("/api/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          indicator: latestScanResult.target_entity,
+          indicator_type: latestScanResult.payload_type,
+          reason: (latestScanResult.findings && latestScanResult.findings[0]) || "User reported suspicious QR",
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        reportFeedback.textContent = json.message;
+        loadDashboard();
+      } else {
+        reportFeedback.textContent = json.error || "Could not report item.";
+      }
+    });
+
+    document.getElementById("copyRawBtn").addEventListener("click", () => {
+      navigator.clipboard.writeText(document.getElementById("rawDataText").textContent);
+      const btn = document.getElementById("copyRawBtn");
+      btn.textContent = "Copied!";
+      setTimeout(() => (btn.textContent = "Copy String"), 1500);
+    });
+
+    loadDashboard();
+  </script>
+</body>
+</html>

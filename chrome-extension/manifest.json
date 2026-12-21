@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "QR Shield — Phishing & UPI Scam Guard",
+  "version": "1.0.0",
+  "description": "Right-click any QR image on a webpage to inspect it for phishing links and UPI scams.",
+  "permissions": ["contextMenus", "storage"],
+  "host_permissions": ["http://127.0.0.1:5000/*", "<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

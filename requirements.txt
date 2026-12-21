@@ -1,0 +1,8 @@
+flask
+gunicorn
+opencv-python-headless
+numpy
+requests
+scikit-learn
+beautifulsoup4
+python-whois
